@@ -1,106 +1,176 @@
-import ChatBot from 'react-chatbotify'
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
-import './App.css'
+import ChatBot from "react-chatbotify";
 
-function App() {
-  const [count, setCount] = useState(0)
+const OPERATIONS = {
+  multiply: { label: "✖ Multiply", symbol: "×", endpoint: "/multiply" },
+  add:      { label: "➕ Add",      symbol: "+", endpoint: "/add"      },
+};
 
-  const flow = {
-    start: {
-      message: "Welcome! Click Multiply to begin",
-      options: ["Multiply"],
-      path: "multiply"
+const styles = {
+  chatWindowStyle: {
+    fontFamily: "'DM Mono', monospace",
+    background: "#0f0f0f",
+    borderRadius: "16px",
+    border: "1px solid #2a2a2a",
+    boxShadow: "0 0 40px rgba(168,85,247,0.15)",
+  },
+  headerStyle: {
+    background: "#0f0f0f",
+    borderBottom: "1px solid #2a2a2a",
+    color: "#a855f7",
+    fontFamily: "'DM Mono', monospace",
+    fontWeight: "700",
+    letterSpacing: "0.08em",
+    fontSize: "13px",
+    textTransform: "uppercase",
+  },
+  botBubbleStyle: {
+    background: "#1a1a1a",
+    color: "#e2e8f0",
+    border: "1px solid #2a2a2a",
+    fontFamily: "'DM Mono', monospace",
+    fontSize: "14px",
+    borderRadius: "12px 12px 12px 2px",
+  },
+  userBubbleStyle: {
+    background: "#a855f7",
+    color: "#fff",
+    fontFamily: "'DM Mono', monospace",
+    fontSize: "14px",
+    borderRadius: "12px 12px 2px 12px",
+  },
+  chatInputStyle: {
+    background: "#1a1a1a",
+    color: "#e2e8f0",
+    border: "1px solid #2a2a2a",
+    fontFamily: "'DM Mono', monospace",
+    fontSize: "14px",
+  },
+  sendButtonStyle: {
+    background: "#a855f7",
+    borderRadius: "8px",
+  },
+};
+
+// Simple state stored outside the flow
+const state = {
+  operation: null,
+  firstNumber: null,
+};
+
+const flow = {
+  start: {
+    message: "Hey! 👋 I'm your math assistant.\n\nWhich operation do you want to perform?",
+    options: ["✖ Multiply", "➕ Add"],
+    chatDisabled: true,
+    path: (params) => {
+      state.operation = params.userInput === "✖ Multiply"
+        ? OPERATIONS.multiply
+        : OPERATIONS.add;
+      state.firstNumber = null;
+      return "ask_first";
     },
+  },
 
-    multiply: {
-      message: "Enter two numbers like 3,4",
-      path: async (params) => {
-        const input = params.userInput || ""
+  ask_first: {
+    message: () => `Got it — ${state.operation.label}!\n\nEnter your first number:`,
+    path: (params) => {
+      const a = parseFloat(params.userInput);
+      if (isNaN(a)) return "ask_first";
+      state.firstNumber = a;
+      return "ask_second";
+    },
+  },
 
-        const parts = input.split(",")
+  ask_second: {
+    message: () => `First number: ${state.firstNumber} ✓\n\nNow enter your second number:`,
+    path: (params) => {
+      const b = parseFloat(params.userInput);
+      if (isNaN(b)) return "ask_second";
+      return "calculate";
+    },
+  },
 
-        if (parts.length !== 2) {
-          return {
-            message: "Please enter exactly two numbers like 3,4",
-            path: "multiply"
-          }
-        }
+  calculate: {
+    message: async (params) => {
+      try {
+        const a = state.firstNumber;
+        const b = parseFloat(params.userInput);
 
-        const a = Number(parts[0].trim())
-        const b = Number(parts[1].trim())
+        const res = await fetch(`http://localhost:5000${state.operation.endpoint}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ a, b }),
+        });
 
-        try {
-          const res = await fetch("http://127.0.0.1:5000/multiply", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ a, b })
-          })
+        if (!res.ok) throw new Error(`Server error: ${res.status}`);
 
-          const data = await res.json()
+        const data = await res.json();
 
-          return {
-            message: `Result is ${data.result}`,
-            path: "start"
-          }
-        } catch (err) {
-          return {
-            message: "Error connecting to backend",
-            path: "start"
-          }
-        }
+        return `${a} ${state.operation.symbol} ${b} = ${data.result}\n\nWant to do another calculation?`;
+      } catch (err) {
+        console.error("Fetch error:", err);
+        return `⚠️ API call failed: ${err.message}\n\nMake sure Flask is running on port 5000.`;
       }
-    }
-  }
+    },
+    options: ["✖ Multiply", "➕ Add", "Nope, I'm done!"],
+    chatDisabled: true,
+    path: (params) => {
+      if (params.userInput === "Nope, I'm done!") return "done";
+      state.operation = params.userInput === "✖ Multiply"
+        ? OPERATIONS.multiply
+        : OPERATIONS.add;
+      state.firstNumber = null;
+      return "ask_first";
+    },
+  },
 
+  done: {
+    message: "Thanks for using Math Bot! Refresh to start over. 👋",
+    chatDisabled: true,
+  },
+};
+
+export default function App() {
   return (
     <>
-      <ChatBot flow={flow} />
-
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+      <link
+        href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500;700&display=swap"
+        rel="stylesheet"
+      />
+      <div
+        style={{
+          minHeight: "100vh",
+          background: "#070707",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "24px",
+        }}
+      >
+        <div style={{ position: "relative" }}>
+          <div
+            style={{
+              position: "absolute",
+              inset: "-40px",
+              background:
+                "radial-gradient(ellipse at center, rgba(168,85,247,0.12) 0%, transparent 70%)",
+              pointerEvents: "none",
+              zIndex: 0,
+            }}
+          />
+          <div style={{ position: "relative", zIndex: 1 }}>
+            <ChatBot
+              settings={{
+                general: { embedded: true },
+                header: { title: "◈ MATH BOT" },
+                chatHistory: { disabled: true },
+              }}
+              styles={styles}
+              flow={flow}
+            />
+          </div>
         </div>
-
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-
-        <button
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-        </div>
-
-        <div id="social">
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
+      </div>
     </>
-  )
+  );
 }
-
-export default App
